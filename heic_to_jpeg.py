@@ -10,11 +10,11 @@ pillow_heif.register_heif_opener()
 
 script_folder = os.path.dirname(os.path.abspath(__file__))
 
-parser = argparse.ArgumentParser(description="Convert HEIC/HEIF images to PNG.")
+parser = argparse.ArgumentParser(description="Convert HEIC/HEIF images to JPEG (quality 95).")
 parser.add_argument("input_folder", nargs="?", default=os.path.join(script_folder, "heic"),
                     help="folder containing .heic/.heif files (default: ./heic next to this script)")
-parser.add_argument("output_folder", nargs="?", default=os.path.join(script_folder, "png"),
-                    help="folder to write .png files to (default: ./png next to this script)")
+parser.add_argument("output_folder", nargs="?", default=os.path.join(script_folder, "jpeg"),
+                    help="folder to write .jpg files to (default: ./jpeg next to this script)")
 args = parser.parse_args()
 
 input_folder = os.path.abspath(args.input_folder)
@@ -33,6 +33,7 @@ print(f"Output: {output_folder}")
 print(f"Found {total} HEIC/HEIF file(s).\n")
 
 BAR_WIDTH = 40
+JPEG_QUALITY = 95
 
 
 def show_progress(done, total):
@@ -50,7 +51,7 @@ for i, filename in enumerate(files, start=1):
 
     input_path = os.path.join(input_folder, filename)
 
-    output_name = os.path.splitext(filename)[0] + ".png"
+    output_name = os.path.splitext(filename)[0] + ".jpg"
 
     output_path = os.path.join(output_folder, output_name)
 
@@ -59,7 +60,16 @@ for i, filename in enumerate(files, start=1):
     else:
         try:
             with Image.open(input_path) as img:
-                img.save(output_path, format="PNG")
+                # JPEG has no alpha channel; keep EXIF (date, location) and the colour profile.
+                # subsampling=0 keeps full colour resolution instead of the default 4:2:0.
+                img.convert("RGB").save(
+                    output_path,
+                    format="JPEG",
+                    quality=JPEG_QUALITY,
+                    subsampling=0,
+                    exif=img.info.get("exif", b""),
+                    icc_profile=img.info.get("icc_profile"),
+                )
             converted += 1
         except Exception as e:
             # Print the error on its own line, then redraw the bar below it
