@@ -1,3 +1,4 @@
+import argparse
 import os
 
 from PIL import Image
@@ -5,27 +6,66 @@ from PIL import Image
 import pillow_heif
 
 # Enable HEIC support in Pillow
-
 pillow_heif.register_heif_opener()
 
-input_folder = "heic"
+script_folder = os.path.dirname(os.path.abspath(__file__))
 
-output_folder = "png"
+parser = argparse.ArgumentParser(description="Convert HEIC/HEIF images to PNG.")
+parser.add_argument("input_folder", nargs="?", default=os.path.join(script_folder, "heic"),
+                    help="folder containing .heic/.heif files (default: ./heic next to this script)")
+parser.add_argument("output_folder", nargs="?", default=os.path.join(script_folder, "png"),
+                    help="folder to write .png files to (default: ./png next to this script)")
+args = parser.parse_args()
+
+input_folder = os.path.abspath(args.input_folder)
+output_folder = os.path.abspath(args.output_folder)
+
+if not os.path.isdir(input_folder):
+    parser.error(f"input folder not found: {input_folder}")
 
 os.makedirs(output_folder, exist_ok=True)
 
-for filename in os.listdir(input_folder):
+files = sorted(f for f in os.listdir(input_folder) if f.lower().endswith((".heic", ".heif")))
+total = len(files)
 
-    if filename.lower().endswith((".heic", ".heif")):
+print(f"Input:  {input_folder}")
+print(f"Output: {output_folder}")
+print(f"Found {total} HEIC/HEIF file(s).\n")
 
-        input_path = os.path.join(input_folder, filename)
+BAR_WIDTH = 40
 
-        output_name = os.path.splitext(filename)[0] + ".png"
 
-        output_path = os.path.join(output_folder, output_name)
+def show_progress(done, total):
+    fraction = done / total if total else 1
+    filled = int(BAR_WIDTH * fraction)
+    bar = "#" * filled + "-" * (BAR_WIDTH - filled)
+    print(f"\r[{bar}] {fraction:4.0%}  {done}/{total}", end="", flush=True)
 
-        with Image.open(input_path) as img:
 
-            img.save(output_path, format="PNG")
+converted = skipped = failed = 0
 
-print("Conversion complete.")
+show_progress(0, total)
+
+for i, filename in enumerate(files, start=1):
+
+    input_path = os.path.join(input_folder, filename)
+
+    output_name = os.path.splitext(filename)[0] + ".png"
+
+    output_path = os.path.join(output_folder, output_name)
+
+    if os.path.exists(output_path):
+        skipped += 1
+    else:
+        try:
+            with Image.open(input_path) as img:
+                img.save(output_path, format="PNG")
+            converted += 1
+        except Exception as e:
+            # Print the error on its own line, then redraw the bar below it
+            print(f"\rFAILED {filename}: {e}".ljust(BAR_WIDTH + 20))
+            failed += 1
+
+    show_progress(i, total)
+
+print(f"\n\nConversion complete. Converted: {converted}, skipped: {skipped}, failed: {failed}.")
